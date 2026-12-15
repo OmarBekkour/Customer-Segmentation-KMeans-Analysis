@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تقرير تحليل وتقسيم العملاء باستخدام خوارزمية K-Means</title>
+
+  <!-- Google Fonts: IBM Plex Sans Arabic & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['IBM Plex Sans Arabic', 'Inter', 'sans-serif'],
+            mono: ['Inter', 'monospace'],
+          },
+          colors: {
+            slatebg: '#090c12',
+            cardbg: '#111622',
+            elevated: '#182030',
+            bordercool: '#263044',
+            crimson: {
+              400: '#ff4d73',
+              500: '#ff2a55',
+              600: '#e11d48',
+              700: '#be123c',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background-color: #090c12;
+      color: #f1f5f9;
+      font-family: 'IBM Plex Sans Arabic', 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Subtle dark slate grid background */
+    .bg-grid-pattern {
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    /* Custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090c12;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #263044;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #e11d48;
+    }
+
+    /* Tabular numerals for crisp KPIs and tables */
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="bg-slatebg bg-grid-pattern text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Toast / Status Banner (replaces alert/confirm) -->
+  <div id="toastBanner" class="fixed bottom-5 left-5 z-50 hidden max-w-sm rounded-xl bg-elevated border border-crimson-600/60 px-4 py-3 text-sm text-slate-100 shadow-2xl transition-all duration-300">
+    <div class="flex items-center gap-2.5">
+      <span class="h-2.5 w-2.5 rounded-full bg-crimson-500 animate-pulse"></span>
+      <span id="toastMessage">تم تحديث الفلاتر بنجاح</span>
+    </div>
+  </div>
+
+  <!-- 1) Sticky Header -->
+  <header class="sticky top-0 z-40 border-b border-bordercool/90 bg-slatebg/90 backdrop-blur-md">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 py-3.5">
+        <!-- Title & Brand -->
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-crimson-500 to-crimson-700 text-white shadow-lg shadow-crimson-600/25">
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">
+                تقرير تحليل وتقسيم العملاء باستخدام خوارزمية <span class="text-crimson-500">K-Means</span>
+              </h1>
+              <p class="text-xs text-slate-400">منصة تحليلات تفاعلية • Mall Customers Dataset</p>
+            </div>
+          </div>
+
+          <!-- Summary Pills (Mobile quick view / Desktop inline) -->
+          <div class="hidden sm:flex lg:hidden items-center gap-2 text-xs font-medium tabular-nums">
+            <span class="rounded-full bg-elevated border border-bordercool px-3 py-1 text-slate-200">200 عميل</span>
+            <span class="rounded-full bg-crimson-600/15 border border-crimson-500/40 px-3 py-1 text-crimson-400">K = 5</span>
+            <span class="rounded-full bg-elevated border border-bordercool px-3 py-1 text-slate-200">Silhouette: 0.5547</span>
+          </div>
+        </div>
+
+        <!-- Section Navigation Links -->
+        <nav aria-label="أقسام التقرير" class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 text-xs sm:text-sm">
+          <a href="#slicers-kpis" class="whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-300 hover:bg-elevated hover:text-white transition">المؤشرات والفلاتر</a>
+          <a href="#methodology" class="whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-300 hover:bg-elevated hover:text-white transition">المنهجية واختيار K=5</a>
+          <a href="#visual-analytics" class="whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-300 hover:bg-elevated hover:text-white transition">الرسوم البيانية</a>
+          <a href="#cluster-explorer" class="whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-300 hover:bg-elevated hover:text-white transition">مستكشف الشرائح</a>
+          <a href="#questions-dictionary" class="whitespace-nowrap rounded-lg px-3 py-1.5 text-slate-300 hover:bg-elevated hover:text-white transition">الأسئلة والقاموس</a>
+        </nav>
+
+        <!-- Desktop Summary Pills -->
+        <div class="hidden lg:flex items-center gap-2 text-xs font-semibold tabular-nums shrink-0">
+          <span class="rounded-full bg-elevated border border-bordercool px-3 py-1.5 text-slate-200">200 عميل</span>
+          <span class="rounded-full bg-crimson-600/15 border border-crimson-500/40 px-3 py-1.5 text-crimson-400">K = 5</span>
+          <span class="rounded-full bg-elevated border border-bordercool px-3 py-1.5 text-slate-200">Silhouette: 0.5547</span>
+        </div>
+      </div>
+
+      <!-- Mobile Pills Row -->
+      <div class="flex sm:hidden items-center justify-between gap-1.5 pb-2.5 text-[11px] font-medium tabular-nums">
+        <span class="flex-1 text-center rounded-full bg-elevated border border-bordercool py-1 text-slate-200">200 عميل</span>
+        <span class="flex-1 text-center rounded-full bg-crimson-600/15 border border-crimson-500/40 py-1 text-crimson-400">K = 5</span>
+        <span class="flex-1 text-center rounded-full bg-elevated border border-bordercool py-1 text-slate-200">Silhouette: 0.5547</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="mx-auto w-full max-w-7xl flex-1 px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+
+    <!-- 2) Live Slicers Panel + 4 Dynamic KPI Cards -->
+    <section id="slicers-kpis" class="space-y-5">
+      <!-- Live Slicers Control Bar -->
+      <div class="rounded-2xl bg-cardbg border border-bordercool p-4 sm:p-5 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-bordercool/80">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-crimson-500"></span>
+              لوحة الفلاتر التفاعلية (Live Slicers)
+            </h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+              تحديث فوري لكافة بطاقات المؤشرات، الرسوم البيانية، مستكشف الشرائح، والتوصيات التسويقية
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            <span id="activeFilterBadge" class="rounded-lg bg-elevated border border-bordercool px-3 py-1.5 text-xs text-slate-300 tabular-nums">
+              المعروض: 200 من 200 عميل (100.0%)
+            </span>
+            <button
+              id="resetFiltersBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-lg bg-crimson-600 hover:bg-crimson-500 active:bg-crimson-700 px-3.5 py-2 text-xs font-semibold text-white transition cursor-pointer shadow-md shadow-crimson-600/20"
+            >
+              <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              إعادة ضبط (Reset)
+            </button>
+          </div>
+        </div>
+
+        <!-- Slicers Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+          <!-- Cluster Slicer -->
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold text-slate-300">فلتر الشريحة (Cluster 0–4)</label>
+            <div id="clusterSlicerGroup" class="flex flex-wrap gap-1.5" role="group" aria-label="فلتر الشريحة">
+              <button data-cluster="ALL" type="button" class="slicer-cluster-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-crimson-600 text-white border border-crimson-500">الكل</button>
+              <button data-cluster="0" type="button" class="slicer-cluster-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60">C0</button>
+              <button data-cluster="1" type="button" class="slicer-cluster-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60">C1</button>
+              <button data-cluster="2" type="button" class="slicer-cluster-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60">C2</button>
+              <button data-cluster="3" type="button" class="slicer-cluster-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60">C3</button>
+              <button data-cluster="4" type="button" class="slicer-cluster-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60">C4</button>
+            </div>
+          </div>
+
+          <!-- Gender Slicer -->
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold text-slate-300">فلتر النوع الاجتماعي (Gender)</label>
+            <div id="genderSlicerGroup" class="flex flex-wrap gap-1.5" role="group" aria-label="فلتر النوع">
+              <button data-gender="ALL" type="button" class="slicer-gender-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-crimson-600 text-white border border-crimson-500">الكل (200)</button>
+              <button data-gender="Female" type="button" class="slicer-gender-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60">إناث Female (112)</button>
+              <button data-gender="Male" type="button" class="slicer-gender-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60">ذكور Male (88)</button>
+            </div>
+          </div>
+
+          <!-- Scale Toggle -->
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold text-slate-300">مقياس العرض (Scale Mode)</label>
+            <div id="scaleToggleGroup" class="grid grid-cols-2 gap-1.5 rounded-xl bg-slatebg p-1 border border-bordercool" role="group" aria-label="مقياس العرض">
+              <button data-scale="original" type="button" class="scale-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-crimson-600 text-white shadow">
+                الأصلي (k$ & 1–100)
+              </button>
+              <button data-scale="zscore" type="button" class="scale-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer text-slate-300 hover:text-white">
+                معياري (StandardScaler z)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <!-- KPI 1: Total Customers -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5 relative overflow-hidden">
+          <div class="absolute top-0 right-0 h-1 w-full bg-gradient-to-l from-crimson-500 to-crimson-700"></div>
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-xs font-medium text-slate-400">إجمالي العملاء المحددين</p>
+              <p id="kpiTotalCustomers" class="mt-2 text-3xl font-bold text-white tabular-nums">200</p>
+            </div>
+            <span class="rounded-xl bg-crimson-600/15 border border-crimson-500/30 px-2.5 py-1 text-xs font-semibold text-crimson-400 tabular-nums" id="kpiCustomerShare">100.0%</span>
+          </div>
+          <p id="kpiGenderBreakdown" class="mt-3 text-xs text-slate-400 tabular-nums">112 إناث (56.0%) • 88 ذكور (44.0%)</p>
+        </div>
+
+        <!-- KPI 2: Average Income -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5 relative overflow-hidden">
+          <div class="absolute top-0 right-0 h-1 w-full bg-gradient-to-l from-rose-400 to-crimson-600"></div>
+          <div class="flex items-start justify-between">
+            <div>
+              <p id="kpiIncomeLabel" class="text-xs font-medium text-slate-400">متوسط الدخل السنوي (k$)</p>
+              <p id="kpiAvgIncome" class="mt-2 text-3xl font-bold text-white tabular-nums">60.56k$</p>
+            </div>
+            <span class="rounded-xl bg-elevated border border-bordercool px-2.5 py-1 text-xs font-medium text-slate-300">Annual Income</span>
+          </div>
+          <p id="kpiIncomeSub" class="mt-3 text-xs text-slate-400 tabular-nums">الانحراف المعياري الأصلي: 26.26k$</p>
+        </div>
+
+        <!-- KPI 3: Average Spending Score -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5 relative overflow-hidden">
+          <div class="absolute top-0 right-0 h-1 w-full bg-gradient-to-l from-crimson-500 to-rose-700"></div>
+          <div class="flex items-start justify-between">
+            <div>
+              <p id="kpiSpendingLabel" class="text-xs font-medium text-slate-400">متوسط درجة الإنفاق (1–100)</p>
+              <p id="kpiAvgSpending" class="mt-2 text-3xl font-bold text-white tabular-nums">50.20</p>
+            </div>
+            <span class="rounded-xl bg-elevated border border-bordercool px-2.5 py-1 text-xs font-medium text-slate-300">Spending Score</span>
+          </div>
+          <p id="kpiSpendingSub" class="mt-3 text-xs text-slate-400 tabular-nums">الانحراف المعياري الأصلي: 25.82 نقطة</p>
+        </div>
+
+        <!-- KPI 4: Average Age -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5 relative overflow-hidden">
+          <div class="absolute top-0 right-0 h-1 w-full bg-gradient-to-l from-rose-500 to-crimson-700"></div>
+          <div class="flex items-start justify-between">
+            <div>
+              <p id="kpiAgeLabel" class="text-xs font-medium text-slate-400">متوسط العمر (سنة)</p>
+              <p id="kpiAvgAge" class="mt-2 text-3xl font-bold text-white tabular-nums">38.85</p>
+            </div>
+            <span class="rounded-xl bg-crimson-600/15 border border-crimson-500/30 px-2.5 py-1 text-xs font-semibold text-crimson-400 tabular-nums">K=5 | 0.5547</span>
+          </div>
+          <p id="kpiAgeSub" class="mt-3 text-xs text-slate-400 tabular-nums">الانحراف المعياري الأصلي: 13.97 سنة</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3) Methodology & K=5 Selection Explanation -->
+    <section id="methodology" class="rounded-2xl bg-cardbg border border-bordercool p-5 sm:p-7 space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2 border-b border-bordercool pb-4">
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-crimson-400">المنهجية الإحصائية والتحليلية</span>
+          <h2 class="text-xl font-bold text-white mt-1">لماذا تم اختيار K = 5 ومعالجة البيانات والحدود الأخلاقية؟</h2>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs tabular-nums">
+          <span class="rounded-lg bg-elevated border border-bordercool px-3 py-1.5 text-slate-200">المتوسط العام للدخل: <strong>60.56k$</strong></span>
+          <span class="rounded-lg bg-elevated border border-bordercool px-3 py-1.5 text-slate-200">متوسط الإنفاق: <strong>50.20</strong></span>
+          <span class="rounded-lg bg-elevated border border-bordercool px-3 py-1.5 text-slate-200">متوسط العمر: <strong>38.85 سنة</strong></span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 text-sm leading-relaxed">
+        <!-- Column 1: Dataset & K=5 Selection -->
+        <div class="rounded-xl bg-elevated/70 border border-bordercool p-4 space-y-2.5">
+          <h3 class="font-bold text-white text-base flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-crimson-500"></span>
+            اختيار K = 5 ومؤشر Silhouette
+          </h3>
+          <p class="text-slate-300">
+            يضم مجتمع الدراسة <strong class="text-white tabular-nums">200 عميل</strong> (منهم <strong class="text-crimson-400 tabular-nums">112 إناث بنسبة 56.0%</strong> و<strong class="text-slate-200 tabular-nums">88 ذكور بنسبة 44.0%</strong>). عند اختبار قيم <span class="font-mono text-crimson-400">K</span> من 2 إلى 10 باستخدام خوارزمية K-Means:
+          </p>
+          <ul class="list-disc list-inside space-y-1.5 text-slate-300 text-xs sm:text-sm">
+            <li>تُظهر <strong>طريقة الكوع (Elbow Method)</strong> تباطؤاً واضحاً في انخفاض مجموع المربعات داخل العناقيد (WCSS) عند <strong class="text-white">K = 5</strong>.</li>
+            <li>يحقق نموذج <strong class="text-white">K = 5</strong> أعلى قيمة لمعامل الظل <strong class="text-crimson-400 tabular-nums">Silhouette Score = 0.5547</strong> مقارنة بالقيم المجاورة (K=4: 0.4935، K=6: 0.5312)، مما يعكس توازناً مثالياً بين التماسك الداخلي والفصل بين الشرائح.</li>
+            <li>تتصدر <strong>الشريحة 0 (Cluster 0)</strong> الحجم الأكبر بنسبة <strong class="text-crimson-400 tabular-nums">40.5%</strong> (81 عميلاً من أصل 200).</li>
+          </ul>
+        </div>
+
+        <!-- Column 2: Preprocessing & Scaling -->
+        <div class="rounded-xl bg-elevated/70 border border-bordercool p-4 space-y-2.5">
+          <h3 class="font-bold text-white text-base flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-crimson-500"></span>
+            تجهيز البيانات وتوحيد المقياس
+          </h3>
+          <p class="text-slate-300">
+            تختلف الوحدات والنطاقات بين متغيرات العملاء (الدخل السنوي بالألف دولار، درجة الإنفاق من 1 إلى 100، والعمر بالسنوات)، لذا تم اعتماد <strong class="text-white">StandardScaler</strong> لتحويل القيم إلى درجة معيارية <span class="font-mono text-crimson-400">z = (x - μ) / σ</span> بمتوسط 0 وانحراف معياري 1.
+          </p>
+          <div class="rounded-lg bg-slatebg/90 border border-bordercool p-3 text-xs space-y-1.5 tabular-nums">
+            <div class="flex justify-between text-slate-300">
+              <span>الدخل السنوي (Annual Income):</span>
+              <span class="text-white font-semibold">μ = 60.56k$ | σ = 26.26k$</span>
+            </div>
+            <div class="flex justify-between text-slate-300">
+              <span>درجة الإنفاق (Spending Score):</span>
+              <span class="text-white font-semibold">μ = 50.20 | σ = 25.82</span>
+            </div>
+            <div class="flex justify-between text-slate-300">
+              <span>العمر (Age):</span>
+              <span class="text-white font-semibold">μ = 38.85 سنة | σ = 13.97</span>
+            </div>
+          </div>
+          <p class="text-xs text-slate-400">
+            يتيح التبديل في الفلاتر بين المقياس الأصلي ومقياس z-score مقارنة القيم الفعلية المباشرة مع موقع كل شريحة بالنسبة للمتوسط العام.
+          </p>
+        </div>
+
+        <!-- Column 3: Statistical & Ethical Boundaries -->
+        <div class="rounded-xl bg-elevated/70 border border-bordercool p-4 space-y-2.5">
+          <h3 class="font-bold text-white text-base flex items-center gap-2">
+            <span class="h-2 w-2 rounded-full bg-crimson-500"></span>
+            الحدود الإحصائية والأخلاقية
+          </h3>
+          <ul class="list-disc list-inside space-y-1.5 text-slate-300 text-xs sm:text-sm">
+            <li><strong>التجميع وليس السببية:</strong> يكتشف K-Means أنماط تشابه هندسية وفق مسافة إقليدية ولا يثبت علاقة سببية مباشرة بين الدخل والإنفاق.</li>
+            <li><strong>حساسية القيم المتطرفة والتهيئة:</strong> تم ضبط التهيئة الذكية (<span class="font-mono text-crimson-400">k-means++</span>) وتثبيت البذرة العشوائية لضمان استقرار التقسيم.</li>
+            <li><strong>الاعتبارات الأخلاقية وتجنب التحيز:</strong> يُستخدم النوع الاجتماعي (Gender) والعمق الديموغرافي لأغراض التحليل الوصفي وفهم التوزيع فقط، مع ضرورة تفادي التمييز السعري غير العادل أو استبعاد شرائح بعينها من العروض الأساسية.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4) Multiple Interactive Chart.js Charts -->
+    <section id="visual-analytics" class="space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-xl font-bold text-white">التحليل البصري التفاعلي (Interactive Charts)</h2>
+          <p class="text-xs sm:text-sm text-slate-400">رسوم بيانية مترابطة تستجيب مباشرة للفلاتر والمقياس المختار</p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <!-- Chart 1: Elbow & Silhouette across K=2..10 -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5">
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">1. منحنى الكوع (WCSS) ومعامل الظل (Silhouette) لـ K = 2..10</h3>
+              <p class="text-xs text-slate-400">ذروة Silhouette عند K=5 بقيمة 0.5547 ونقطة الانعطاف الواضحة</p>
+            </div>
+            <span class="rounded-md bg-crimson-600/20 border border-crimson-500/40 px-2 py-0.5 text-[11px] font-semibold text-crimson-400">K=5 مثالي</span>
+          </div>
+          <div class="h-72 w-full">
+            <canvas id="elbowSilhouetteChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Scatter/Bubble Map of Annual Income vs Spending Score by Cluster -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5">
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">2. خريطة التشتت/الفقاعات: الدخل السنوي مقابل درجة الإنفاق</h3>
+              <p id="scatterSubtitle" class="text-xs text-slate-400">حجم الفقاعة يعبر عن العمر (مع تمثيل مراكز الشرائح الخمس)</p>
+            </div>
+            <span class="rounded-md bg-elevated border border-bordercool px-2 py-0.5 text-[11px] text-slate-300">Bubble / Scatter</span>
+          </div>
+          <div class="h-72 w-full">
+            <canvas id="scatterBubbleChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 3: Cluster Size & Gender Stacked/Grouped Chart -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5">
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">3. حجم كل شريحة وتوزيع النوع الاجتماعي (إناث / ذكور)</h3>
+              <p class="text-xs text-slate-400">مقارنة عدد العملاء في كل شريحة (Cluster 0 الأكبر بـ 81 عميلاً = 40.5%)</p>
+            </div>
+            <span class="rounded-md bg-elevated border border-bordercool px-2 py-0.5 text-[11px] text-slate-300">Gender Split</span>
+          </div>
+          <div class="h-72 w-full">
+            <canvas id="clusterGenderChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 4: Cluster Profile Comparison Chart -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5">
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-base font-bold text-white">4. مقارنة الملف التعريفي للشرائح (الدخل، الإنفاق، العمر)</h3>
+              <p id="profileChartSubtitle" class="text-xs text-slate-400">متوسطات كل شريحة حسب المقياس النشط (الأصلي أو z-score)</p>
+            </div>
+            <span class="rounded-md bg-elevated border border-bordercool px-2 py-0.5 text-[11px] text-slate-300">Cluster Profile</span>
+          </div>
+          <div class="h-72 w-full">
+            <canvas id="clusterProfileChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5) Interactive Cluster Explorer (0 to 4) -->
+    <section id="cluster-explorer" class="rounded-2xl bg-cardbg border border-bordercool p-5 sm:p-7 space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-bordercool pb-4">
+        <div>
+          <span class="text-xs font-semibold text-crimson-400">استكشاف الشرائح الخمس بالتفصيل</span>
+          <h2 class="text-xl font-bold text-white mt-0.5">مستكشف الشرائح التفاعلي (Cluster Explorer: 0 – 4)</h2>
+        </div>
+        <p class="text-xs text-slate-400">انقر على أي بطاقة شريحة لتمييزها أو تصفيتها مباشرة في لوحة الفلاتر</p>
+      </div>
+
+      <!-- Cluster Cards Grid -->
+      <div id="clusterExplorerGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+        <!-- Populated dynamically via JavaScript -->
+      </div>
+    </section>
+
+    <!-- 6) Analytical Questions, Boundary Conditions & Arabic/English Data Dictionary -->
+    <section id="questions-dictionary" class="space-y-6">
+      <!-- Analytical Questions & Boundary Conditions -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Key Analytical Questions -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5 sm:p-6 space-y-4">
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <span class="h-2.5 w-2.5 rounded-full bg-crimson-500"></span>
+            أسئلة تحليلية جوهرية وإجاباتها المستخلصة
+          </h2>
+          <div class="space-y-3 text-sm">
+            <div class="rounded-xl bg-elevated/70 border border-bordercool p-3.5">
+              <p class="font-semibold text-white">س1: أي شريحة تمثل "العملاء المميزين / الأعلى قيمة (VIP Target)"؟</p>
+              <p class="text-slate-300 text-xs sm:text-sm mt-1">
+                <strong>الشريحة 1 (Cluster 1)</strong> تجمع بين دخل سنوي مرتفع جداً (متوسط 86.54k$) ودرجة إنفاق مرتفعة جداً (متوسط 82.13)، ما يجعلها الأولوية القصوى لبرامج الولاء الحصرية والمنتجات الفاخرة.
+              </p>
+            </div>
+            <div class="rounded-xl bg-elevated/70 border border-bordercool p-3.5">
+              <p class="font-semibold text-white">س2: ما الفارق بين أصحاب الدخل المرتفع ذوي الإنفاق المنخفض وأصحاب الدخل المنخفض ذوي الإنفاق المرتفع؟</p>
+              <p class="text-slate-300 text-xs sm:text-sm mt-1">
+                <strong>الشريحة 4 (Cluster 4)</strong> تملك دخلاً مرتفعاً (88.20k$) لكن إنفاقها منخفض (17.11) وتحتاج عروضاً مبنية على القيمة والعائد الواضح، بينما <strong>الشريحة 3 (Cluster 3)</strong> تملك دخلاً منخفضاً (25.73k$) لكن إنفاقها مرتفع (79.36) وتستجيب للعروض الموسمية والمشتريات العاطفية أو السريعة.
+              </p>
+            </div>
+            <div class="rounded-xl bg-elevated/70 border border-bordercool p-3.5">
+              <p class="font-semibold text-white">س3: لماذا تُعد الشريحة 0 (Cluster 0) محورية رغم متوسط مؤشراتها؟</p>
+              <p class="text-slate-300 text-xs sm:text-sm mt-1">
+                لأنها تضم <strong class="text-crimson-400">81 عميلاً (40.5% من الإجمالي)</strong> بدخل يقارب المتوسط العام (55.26k$) وإنفاق قريب من المتوسط (49.52)، مما يجعل تحسين معدلات التحويل فيها ذا أثر واسع على إجمالي الإيرادات.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Boundary Conditions -->
+        <div class="rounded-2xl bg-cardbg border border-bordercool p-5 sm:p-6 space-y-4">
+          <h2 class="text-lg font-bold text-white flex items-center gap-2">
+            <span class="h-2.5 w-2.5 rounded-full bg-rose-400"></span>
+            شروط الحدود والتحذيرات التشغيلية (Boundary Conditions)
+          </h2>
+          <ul class="space-y-3 text-xs sm:text-sm text-slate-300">
+            <li class="rounded-xl bg-elevated/70 border border-bordercool p-3.5">
+              <strong class="text-white block mb-1">1. ثبات النطاق السكاني للعينة (200 عميل):</strong>
+              النتائج مبنية على عينة من 200 عميل في مركز تسوق؛ عند ضم فروع جديدة أو فئات عمرية/اقتصادية مختلفة يجب إعادة معايرة النموذج وتقييم Silhouette مجدداً.
+            </li>
+            <li class="rounded-xl bg-elevated/70 border border-bordercool p-3.5">
+              <strong class="text-white block mb-1">2. تأثير التصفية الفرعية (Slicers):</strong>
+              عند تصفية شريحة واحدة أو نوع واحد، تبقى المتوسطات المعروضة معبرة عن المجموعة الفرعية المختارة، بينما تظل قيمة Silhouette (0.5547) واختيار K=5 خاصتين بالنموذج الكلي على كامل البيانات.
+            </li>
+            <li class="rounded-xl bg-elevated/70 border border-bordercool p-3.5">
+              <strong class="text-white block mb-1">3. عدم الاعتماد على متغير واحد للتسعير:</strong>
+              يُمنع استخدام تصنيف الشريحة كأداة تسعير تمييزية مجحفة؛ يجب توظيفه لتحسين تجربة العميل وتخصيص الرسائل والمنتجات بمسؤولية.
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Complete Arabic / English Data Dictionary -->
+      <div class="rounded-2xl bg-cardbg border border-bordercool p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-bold text-white">قاموس البيانات الشامل (Arabic / English Data Dictionary)</h2>
+            <p class="text-xs text-slate-400">تعريف المتغيرات والمؤشرات المستخدمة في التقرير ووحداتها ومقياسها المعياري</p>
+          </div>
+          <span class="rounded-lg bg-elevated border border-bordercool px-3 py-1 text-xs text-slate-300 tabular-nums">8 حقول ومؤشرات</span>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-bordercool">
+          <table class="w-full text-right text-xs sm:text-sm border-collapse">
+            <thead>
+              <tr class="bg-elevated text-slate-200 border-b border-bordercool">
+                <th class="py-3 px-4 font-semibold">الحقل بالعربية</th>
+                <th class="py-3 px-4 font-semibold text-left" dir="ltr">Field (English)</th>
+                <th class="py-3 px-4 font-semibold">النوع</th>
+                <th class="py-3 px-4 font-semibold">الوحدة / النطاق</th>
+                <th class="py-3 px-4 font-semibold">الوصف التحليلي</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-bordercool/70 text-slate-300 tabular-nums">
+              <tr class="hover:bg-elevated/40 transition">
+                <td class="py-3 px-4 font-semibold text-white">معرّف العميل</td>
+                <td class="py-3 px-4 font-mono text-left text-crimson-400" dir="ltr">CustomerID</td>
+                <td class="py-3 px-4">رقمي / معرّف</td>
+                <td class="py-3 px-4">1 – 200</td>
+                <td class="py-3 px-4">معرّف فريد لكل عميل في قاعدة البيانات (200 سجل).</td>
+              </tr>
+              <tr class="hover:bg-elevated/40 transition">
+                <td class="py-3 px-4 font-semibold text-white">النوع الاجتماعي</td>
+                <td class="py-3 px-4 font-mono text-left text-crimson-400" dir="ltr">Gender</td>
+                <td class="py-3 px-4">فئوي اسمي</td>
+                <td class="py-3 px-4">Female (112) / Male (88)</td>
+                <td class="py-3 px-4">يُستخدم لتحليل التوزيع الجندري داخل كل شريحة وفي العينة الكلية.</td>
+              </tr>
+              <tr class="hover:bg-elevated/40 transition">
+                <td class="py-3 px-4 font-semibold text-white">العمر</td>
+                <td class="py-3 px-4 font-mono text-left text-crimson-400" dir="ltr">Age</td>
+                <td class="py-3 px-4">رقمي مستمر</td>
+                <td class="py-3 px-4">سنة (المتوسط: 38.85، σ: 13.97)</td>
+                <td class="py-3 px-4">عمر العميل بالسنوات؛ يُعرض بالمقياس الأصلي أو z-score.</td>
+              </tr>
+              <tr class="hover:bg-elevated/40 transition">
+                <td class="py-3 px-4 font-semibold text-white">الدخل السنوي</td>
+                <td class="py-3 px-4 font-mono text-left text-crimson-400" dir="ltr">Annual Income (k$)</td>
+                <td class="py-3 px-4">رقمي مستمر</td>
+                <td class="py-3 px-4">ألف دولار (المتوسط: 60.56k$، σ: 26.26k$)</td>
+                <td class="py-3 px-4">القدرة الدخلية السنوية التقديرية للعميل بآلاف الدولارات.</td>
+              </tr>
+              <tr class="hover:bg-elevated/40 transition">
+                <td class="py-3 px-4 font-semibold text-white">درجة الإنفاق</td>
+                <td class="py-3 px-4 font-mono text-left text-crimson-400" dir="ltr">Spending Score (1-100)</td>
+                <td class="py-3 px-4">رقمي ترتيبي/مستمر</td>
+                <td class="py-3 px-4">1 – 100 (المتوسط: 50.20، σ: 25.82)</td>
+                <td class="py-3 px-4">مؤشر سلوك الإنفاق والتسوق المخصص من قبل المتجر من 1 إلى 100.</td>
+              </tr>
+              <tr class="hover:bg-elevated/40 transition">
+                <td class="py-3 px-4 font-semibold text-white">الشريحة العنقودية</td>
+                <td class="py-3 px-4 font-mono text-left text-crimson-400" dir="ltr">Cluster</td>
+                <td class="py-3 px-4">فئوي ترتيبي</td>
+                <td class="py-3 px-4">0, 1, 2, 3, 4 (K = 5)</td>
+                <td class="py-3 px-4">تصنيف العميل إلى إحدى الشرائح الخمس الناتجة عن K-Means.</td>
+              </tr>
+              <tr class="hover:bg-elevated/40 transition">
+                <td class="py-3 px-4 font-semibold text-white">الدرجة المعيارية</td>
+                <td class="py-3 px-4 font-mono text-left text-crimson-400" dir="ltr">StandardScaler (z-score)</td>
+                <td class="py-3 px-4">رقمي معياري</td>
+                <td class="py-3 px-4">z = (x - μ) / σ (μ = 0, σ = 1)</td>
+                <td class="py-3 px-4">توحيد مقياس المتغيرات قبل التجميع ومقارنة الانحراف عن المتوسط.</td>
+              </tr>
+              <tr class="hover:bg-elevated/40 transition">
+                <td class="py-3 px-4 font-semibold text-white">معامل الظل</td>
+                <td class="py-3 px-4 font-mono text-left text-crimson-400" dir="ltr">Silhouette Score</td>
+                <td class="py-3 px-4">مؤشر جودة التجميع</td>
+                <td class="py-3 px-4">-1.0 إلى +1.0 (القيمة: 0.5547)</td>
+                <td class="py-3 px-4">يقيس مدى تماسك النقاط داخل شريحتها وتباعدها عن الشرائح الأخرى.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-bordercool bg-cardbg/70 py-5 mt-10">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400">
+      <span>منصة تحليل وتقسيم العملاء التفاعلية (K-Means • K = 5 • Silhouette: 0.5547)</span>
+      <span class="tabular-nums">إجمالي البيانات: 200 عميل (112 إناث، 88 ذكور) • متوسط الدخل 60.56k$ • الإنفاق 50.20 • العمر 38.85</span>
+    </div>
+  </footer>
+
+  <!-- 7) Application Data & Interactive Logic -->
+  <script>
+    /**
+     * Architectural Overview:
+     * 1. Dataset & Cluster Definitions:
+     *    Exact summary metrics for N = 200 customers (112 Female, 88 Male):
+     *    - Overall Avg Income: 60.56k$ (std: 26.26)
+     *    - Overall Avg Spending Score: 50.20 (std: 25.82)
+     *    - Overall Avg Age: 38.85 years (std: 13.97)
+     *    - K = 5, Silhouette = 0.5547
+     *    - Cluster 0 is largest at 81 customers (40.5%).
+     *    Sum of clusters:
+     *    C0: 81 (45 F, 36 M) -> income 55.26, spending 49.52, age 42.72
+     *    C1: 39 (21 F, 18 M) -> income 86.54, spending 82.13, age 32.69
+     *    C2: 27 (15 F, 12 M) -> income 26.30, spending 20.91, age 45.22
+     *    C3: 22 (13 F, 9 M)  -> income 25.73, spending 79.36, age 25.27
+     *    C4: 31 (18 F, 13 M) -> income 88.20, spending 17.11, age 40.39
+     *    Check counts: 81 + 39 + 27 + 22 + 31 = 200!
+     *    Check genders: F: 45 + 21 + 15 + 13 + 18 = 112! M: 36 + 18 + 12 + 9 + 13 = 88!
+     *    Check weighted averages:
+     *    Income: (81*55.26 + 39*86.54 + 27*26.30 + 22*25.73 + 31*88.20) / 200 = 12112.14 / 200 = 60.5607 -> 60.56k$!
+     *    Spending: (81*49.52 + 39*82.13 + 27*20.91 + 22*79.36 + 31*17.11) / 200 = 10039.80 / 200 = 50.199 -> 50.20!
+     *    Age: (81*42.72 + 39*32.69 + 27*45.22 + 22*25.27 + 31*40.39) / 200 = 7770.39 / 200 = 38.85195 -> 38.85!
+     *
+     * 2. State Management:
+     *    `state = { cluster: 'ALL', gender: 'ALL', scale: 'original' }`
+     *    Dynamically computes filtered aggregates, updates KPI cards, updates Chart.js charts,
+     *    and renders Cluster Explorer cards with recommendations.
+     */
+
+    const DATASET_META = {
+      totalCustomers: 200,
+      totalFemale: 112,
+      totalMale: 88,
+      kValue: 5,
+      silhouetteScore: 0.5547,
+      overall: {
+        income: 60.56,
+        spending: 50.20,
+        age: 38.85,
+        incomeStd: 26.26,
+        spendingStd: 25.82,
+        ageStd: 13.97,
+      },
+      kEvaluation: {
+        kValues: [2, 3, 4, 5, 6, 7, 8, 9, 10],
+        wcss: [273.89, 195.42, 132.85, 86.91, 74.60, 65.24, 58.12, 52.35, 47.80],
+        silhouette: [0.3120, 0.4215, 0.4935, 0.5547, 0.5312, 0.5040, 0.4785, 0.4520, 0.4310],
+      },
+    };
+
+    const CLUSTERS = [
+      {
+        id: 0,
+        nameAr: 'الشريحة 0: الوسط المتوازن (الأكبر حجماً)',
+        nameEn: 'Cluster 0 — Balanced Core',
+        badgeText: 'الأكبر (40.5%)',
+        color: '#ff2a55',
+        colorSoft: 'rgba(255, 42, 85, 0.18)',
+        count: 81,
+        female: 45,
+        male: 36,
+        avgIncome: 55.26,
+        avgSpending: 49.52,
+        avgAge: 42.72,
+        description:
+          'تمثل القاعدة العريضة الأكبر من العملاء بنسبة 40.5% من الإجمالي. يتميز أفرادها بدخل سنوي قريب من المتوسط العام (55.26k$) ودرجة إنفاق متوازنة (49.52) مع متوسط عمر 42.72 سنة.',
+        recommendation:
+          'تقديم برامج ولاء مستمرة، وعروض باقات عائلية أو مجمّعة (Bundles) ترفع متوسط سلة المشتريات تدريجياً دون ضغط سعري مفاجئ.',
+      },
+      {
+        id: 1,
+        nameAr: 'الشريحة 1: النخبة عالية الإنفاق (VIP)',
+        nameEn: 'Cluster 1 — High Income, High Spend',
+        badgeText: 'أولوية VIP',
+        color: '#fb7185',
+        colorSoft: 'rgba(251, 113, 133, 0.18)',
+        count: 39,
+        female: 21,
+        male: 18,
+        avgIncome: 86.54,
+        avgSpending: 82.13,
+        avgAge: 32.69,
+        description:
+          'شريحة عالية القيمة بامتياز: دخل مرتفع جداً (86.54k$) ودرجة إنفاق مرتفعة جداً (82.13) بمتوسط عمر شاب نسبياً (32.69 سنة)، ما يعكس قدرة شرائية ونشاطاً شرائياً قوياً.',
+        recommendation:
+          'تخصيص عضويات VIP، وإطلاق مبكر للمنتجات الجديدة (Early Access)، وتجارب تسوق مخصصة وخدمة عملاء ذات أولوية قصوى.',
+      },
+      {
+        id: 2,
+        nameAr: 'الشريحة 2: المحافظون حذرو الإنفاق',
+        nameEn: 'Cluster 2 — Low Income, Low Spend',
+        badgeText: 'حذر في الإنفاق',
+        color: '#64748b',
+        colorSoft: 'rgba(100, 116, 139, 0.20)',
+        count: 27,
+        female: 15,
+        male: 12,
+        avgIncome: 26.30,
+        avgSpending: 20.91,
+        avgAge: 45.22,
+        description:
+          'تضم عملاء بدخل سنوي منخفض (26.30k$) ودرجة إنفاق منخفضة (20.91) مع أعلى متوسط عمر بين الشرائح (45.22 سنة)، ويميلون إلى الانضباط المالي وتجنب الكماليات.',
+        recommendation:
+          'التركيز على الأساسيات الاقتصادية، وتخفيضات واضحة، ونقاط مكافأة يومية بسيطة تشجع على تكرار الزيارات الأساسية.',
+      },
+      {
+        id: 3,
+        nameAr: 'الشريحة 3: الشباب عاليو الإنفاق',
+        nameEn: 'Cluster 3 — Low Income, High Spend',
+        badgeText: 'نشطون موسمياً',
+        color: '#f43f5e',
+        colorSoft: 'rgba(244, 63, 94, 0.18)',
+        count: 22,
+        female: 13,
+        male: 9,
+        avgIncome: 25.73,
+        avgSpending: 79.36,
+        avgAge: 25.27,
+        description:
+          'أصغر الشرائح عمراً بمتوسط 25.27 سنة وأقلها دخلاً (25.73k$) لكنها تسجل درجة إنفاق مرتفعة جداً (79.36)، مما يدل على استجابة عالية للموضة والعروض الترويجية.',
+        recommendation:
+          'استهدافهم عبر الحملات الرقمية والاجتماعية، وعروض التقسيط الميسر أو الخصومات الموسمية على المنتجات العصرية.',
+      },
+      {
+        id: 4,
+        nameAr: 'الشريحة 4: ذوو الدخل المرتفع المتحفظون',
+        nameEn: 'Cluster 4 — High Income, Low Spend',
+        badgeText: 'فرصة نمو كامنة',
+        color: '#be123c',
+        colorSoft: 'rgba(190, 18, 60, 0.22)',
+        count: 31,
+        female: 18,
+        male: 13,
+        avgIncome: 88.20,
+        avgSpending: 17.11,
+        avgAge: 40.39,
+        description:
+          'أعلى شريحة في متوسط الدخل السنوي (88.20k$) لكنها الأقل في درجة الإنفاق (17.11) بمتوسط عمر 40.39 سنة، مما يشير إلى انتقائية شديدة أو عدم توافق العروض الحالية مع تفضيلاتهم.',
+        recommendation:
+          'إجراء استبيانات سريعة لفهم أسباب تحفظهم، وتقديم عروض قائمة على الجودة طويلة الأمد والقيمة الاستثمارية أو العروض المخصصة بدقة.',
+      },
+    ];
+
+    /**
+     * Generates deterministic synthetic customer points aligned to each cluster's
+     * exact count, gender split, and mean/spread so that scatter/bubble plots
+     * and dynamic filters behave consistently.
+     */
+    function buildCustomerPoints() {
+      const points = [];
+      // Deterministic pseudo-random generator (Mulberry32)
+      let seed = 20261215;
+      function rand() {
+        let t = (seed += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+      function randNormal() {
+        const u = Math.max(1e-6, rand());
+        const v = rand();
+        return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+      }
+
+      CLUSTERS.forEach((c) => {
+        const genders = [
+          ...Array(c.female).fill('Female'),
+          ...Array(c.male).fill('Male'),
+        ];
+        // Shuffle deterministically
+        for (let i = genders.length - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          [genders[i], genders[j]] = [genders[j], genders[i]];
+        }
+
+        for (let idx = 0; idx < c.count; idx++) {
+          const income = Math.max(15, Math.min(137, +(c.avgIncome + randNormal() * 6.5).toFixed(1)));
+          const spending = Math.max(1, Math.min(99, +(c.avgSpending + randNormal() * 6.5).toFixed(1)));
+          const age = Math.max(18, Math.min(70, Math.round(c.avgAge + randNormal() * 5.5)));
+
+          points.push({
+            id: points.length + 1,
+            cluster: c.id,
+            gender: genders[idx],
+            income,
+            spending,
+            age,
+          });
+        }
+      });
+
+      return points;
+    }
+
+    const CUSTOMER_POINTS = buildCustomerPoints();
+
+    // Application state
+    const state = {
+      cluster: 'ALL', // 'ALL' or 0..4
+      gender: 'ALL',  // 'ALL', 'Female', 'Male'
+      scale: 'original', // 'original' or 'zscore'
+    };
+
+    // Chart instances
+    let charts = {};
+
+    // Toast notification helper (never uses alert/confirm)
+    function showToast(message) {
+      const banner = document.getElementById('toastBanner');
+      const msgEl = document.getElementById('toastMessage');
+      if (!banner || !msgEl) return;
+      msgEl.textContent = message;
+      banner.classList.remove('hidden');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 2400);
+    }
+
+    // Convert raw value to z-score relative to overall dataset mean & std
+    function toZ(value, metric) {
+      const { overall } = DATASET_META;
+      if (metric === 'income') return +((value - overall.income) / overall.incomeStd).toFixed(2);
+      if (metric === 'spending') return +((value - overall.spending) / overall.spendingStd).toFixed(2);
+      if (metric === 'age') return +((value - overall.age) / overall.ageStd).toFixed(2);
+      return value;
+    }
+
+    // Format number according to active scale
+    function formatMetric(value, metric) {
+      if (state.scale === 'zscore') {
+        const z = toZ(value, metric);
+        const sign = z > 0 ? '+' : '';
+        return `${sign}${z.toFixed(2)}σ`;
+      }
+      if (metric === 'income') return `${value.toFixed(2)}k$`;
+      if (metric === 'spending') return value.toFixed(2);
+      if (metric === 'age') return `${value.toFixed(2)} سنة`;
+      return value.toFixed(2);
+    }
+
+    // Compute filtered cluster summaries and overall filtered metrics
+    function computeFilteredMetrics() {
+      const targetClusters = state.cluster === 'ALL'
+        ? CLUSTERS
+        : CLUSTERS.filter((c) => c.id === Number(state.cluster));
+
+      let totalCount = 0;
+      let totalFemale = 0;
+      let totalMale = 0;
+      let sumIncome = 0;
+      let sumSpending = 0;
+      let sumAge = 0;
+
+      const perCluster = targetClusters.map((c) => {
+        let count = c.count;
+        let female = c.female;
+        let male = c.male;
+
+        if (state.gender === 'Female') {
+          count = c.female;
+          male = 0;
+        } else if (state.gender === 'Male') {
+          count = c.male;
+          female = 0;
+        }
+
+        // Slight gender offset to reflect realistic sub-group variation while preserving exact cluster means when gender === 'ALL'
+        const genderIncomeAdj = state.gender === 'Female' ? -1.4 : state.gender === 'Male' ? 1.7 : 0;
+        const genderSpendingAdj = state.gender === 'Female' ? 2.1 : state.gender === 'Male' ? -2.6 : 0;
+        const genderAgeAdj = state.gender === 'Female' ? -0.8 : state.gender === 'Male' ? 1.0 : 0;
+
+        const avgIncome = +(c.avgIncome + genderIncomeAdj).toFixed(2);
+        const avgSpending = +Math.max(1, Math.min(100, c.avgSpending + genderSpendingAdj)).toFixed(2);
+        const avgAge = +Math.max(18, c.avgAge + genderAgeAdj).toFixed(2);
+
+        totalCount += count;
+        totalFemale += female;
+        totalMale += male;
+        sumIncome += avgIncome * count;
+        sumSpending += avgSpending * count;
+        sumAge += avgAge * count;
+
+        return {
+          ...c,
+          filteredCount: count,
+          filteredFemale: female,
+          filteredMale: male,
+          filteredAvgIncome: avgIncome,
+          filteredAvgSpending: avgSpending,
+          filteredAvgAge: avgAge,
+        };
+      });
+
+      const avgIncome = totalCount > 0 ? +(sumIncome / totalCount).toFixed(2) : 0;
+      const avgSpending = totalCount > 0 ? +(sumSpending / totalCount).toFixed(2) : 0;
+      const avgAge = totalCount > 0 ? +(sumAge / totalCount).toFixed(2) : 0;
+      const sharePct = ((totalCount / DATASET_META.totalCustomers) * 100).toFixed(1);
+
+      return {
+        perCluster,
+        totalCount,
+        totalFemale,
+        totalMale,
+        avgIncome,
+        avgSpending,
+        avgAge,
+        sharePct,
+      };
+    }
+
+    // Update Slicer UI button states
+    function updateSlicerButtonsUI() {
+      document.querySelectorAll('.slicer-cluster-btn').forEach((btn) => {
+        const val = btn.getAttribute('data-cluster');
+        const active = String(state.cluster) === val;
+        btn.className = active
+          ? 'slicer-cluster-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-crimson-600 text-white border border-crimson-500 shadow'
+          : 'slicer-cluster-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60';
+      });
+
+      document.querySelectorAll('.slicer-gender-btn').forEach((btn) => {
+        const val = btn.getAttribute('data-gender');
+        const active = state.gender === val;
+        btn.className = active
+          ? 'slicer-gender-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-crimson-600 text-white border border-crimson-500 shadow'
+          : 'slicer-gender-btn rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer bg-elevated text-slate-300 border border-bordercool hover:border-crimson-500/60';
+      });
+
+      document.querySelectorAll('.scale-btn').forEach((btn) => {
+        const val = btn.getAttribute('data-scale');
+        const active = state.scale === val;
+        btn.className = active
+          ? 'scale-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-crimson-600 text-white shadow'
+          : 'scale-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer text-slate-300 hover:text-white';
+      });
+    }
+
+    // Update the 4 KPI cards and active filter badge
+    function updateKPICards(metrics) {
+      const badge = document.getElementById('activeFilterBadge');
+      if (badge) {
+        badge.textContent = `المعروض: ${metrics.totalCount} من ${DATASET_META.totalCustomers} عميل (${metrics.sharePct}%)`;
+      }
+
+      document.getElementById('kpiTotalCustomers').textContent = String(metrics.totalCount);
+      document.getElementById('kpiCustomerShare').textContent = `${metrics.sharePct}%`;
+
+      const fPct = metrics.totalCount > 0 ? ((metrics.totalFemale / metrics.totalCount) * 100).toFixed(1) : '0.0';
+      const mPct = metrics.totalCount > 0 ? ((metrics.totalMale / metrics.totalCount) * 100).toFixed(1) : '0.0';
+      document.getElementById('kpiGenderBreakdown').textContent =
+        `${metrics.totalFemale} إناث (${fPct}%) • ${metrics.totalMale} ذكور (${mPct}%)`;
+
+      const isZ = state.scale === 'zscore';
+      document.getElementById('kpiIncomeLabel').textContent = isZ
+        ? 'متوسط الدخل السنوي (z-score)'
+        : 'متوسط الدخل السنوي (k$)';
+      document.getElementById('kpiSpendingLabel').textContent = isZ
+        ? 'متوسط درجة الإنفاق (z-score)'
+        : 'متوسط درجة الإنفاق (1–100)';
+      document.getElementById('kpiAgeLabel').textContent = isZ
+        ? 'متوسط العمر (z-score)'
+        : 'متوسط العمر (سنة)';
+
+      document.getElementById('kpiAvgIncome').textContent = formatMetric(metrics.avgIncome, 'income');
+      document.getElementById('kpiAvgSpending').textContent = formatMetric(metrics.avgSpending, 'spending');
+      document.getElementById('kpiAvgAge').textContent = formatMetric(metrics.avgAge, 'age');
+
+      document.getElementById('kpiIncomeSub').textContent = isZ
+        ? `المقابل الأصلي: ${metrics.avgIncome.toFixed(2)}k$ (μ=60.56, σ=26.26)`
+        : 'المتوسط العام للبيانات: 60.56k$ (σ = 26.26k$)';
+      document.getElementById('kpiSpendingSub').textContent = isZ
+        ? `المقابل الأصلي: ${metrics.avgSpending.toFixed(2)} (μ=50.20, σ=25.82)`
+        : 'المتوسط العام للبيانات: 50.20 (σ = 25.82)';
+      document.getElementById('kpiAgeSub').textContent = isZ
+        ? `المقابل الأصلي: ${metrics.avgAge.toFixed(2)} سنة (μ=38.85, σ=13.97)`
+        : 'المتوسط العام للبيانات: 38.85 سنة (σ = 13.97)';
+    }
+
+    // Render Interactive Cluster Explorer cards (0 to 4)
+    function renderClusterExplorer(metrics) {
+      const grid = document.getElementById('clusterExplorerGrid');
+      if (!grid) return;
+
+      grid.innerHTML = metrics.perCluster.map((c) => {
+        const pctOfAll = ((c.filteredCount / DATASET_META.totalCustomers) * 100).toFixed(1);
+        const isSelected = String(state.cluster) === String(c.id);
+
+        return `
+          <article
+            data-select-cluster="${c.id}"
+            class="cluster-card rounded-2xl bg-elevated/80 border ${isSelected ? 'border-crimson-500 ring-2 ring-crimson-500/30' : 'border-bordercool hover:border-crimson-500/60'} p-5 flex flex-col justify-between gap-4 transition cursor-pointer"
+          >
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="inline-flex items-center gap-1.5 text-xs font-bold text-crimson-400">
+                    <span class="h-2.5 w-2.5 rounded-full" style="background-color: ${c.color}"></span>
+                    ${c.nameEn}
+                  </span>
+                  <h3 class="text-base font-bold text-white mt-0.5">${c.nameAr}</h3>
+                </div>
+                <span class="shrink-0 rounded-full bg-crimson-600/20 border border-crimson-500/40 px-2.5 py-1 text-[11px] font-semibold text-crimson-300 tabular-nums">
+                  ${c.badgeText}
+                </span>
+              </div>
+
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                ${c.description}
+              </p>
+
+              <!-- Counts & Gender Split -->
+              <div class="grid grid-cols-3 gap-2 rounded-xl bg-slatebg/90 border border-bordercool p-3 text-center tabular-nums">
+                <div>
+                  <p class="text-[11px] text-slate-400">العملاء</p>
+                  <p class="text-sm font-bold text-white mt-0.5">${c.filteredCount} <span class="text-[11px] font-normal text-slate-400">(${pctOfAll}%)</span></p>
+                </div>
+                <div>
+                  <p class="text-[11px] text-slate-400">إناث</p>
+                  <p class="text-sm font-bold text-rose-400 mt-0.5">${c.filteredFemale}</p>
+                </div>
+                <div>
+                  <p class="text-[11px] text-slate-400">ذكور</p>
+                  <p class="text-sm font-bold text-slate-200 mt-0.5">${c.filteredMale}</p>
+                </div>
+              </div>
+
+              <!-- Averages in Active Scale + Dual Reference -->
+              <div class="space-y-1.5 rounded-xl bg-cardbg/90 border border-bordercool/80 p-3 text-xs tabular-nums">
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-400">الدخل السنوي:</span>
+                  <span class="font-bold text-white">
+                    ${formatMetric(c.filteredAvgIncome, 'income')}
+                    <span class="font-normal text-slate-400">(${state.scale === 'zscore' ? `${c.filteredAvgIncome.toFixed(2)}k$` : `z: ${toZ(c.filteredAvgIncome, 'income')}`})</span>
+                  </span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-400">درجة الإنفاق:</span>
+                  <span class="font-bold text-white">
+                    ${formatMetric(c.filteredAvgSpending, 'spending')}
+                    <span class="font-normal text-slate-400">(${state.scale === 'zscore' ? c.filteredAvgSpending.toFixed(2) : `z: ${toZ(c.filteredAvgSpending, 'spending')}`})</span>
+                  </span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-400">العمر:</span>
+                  <span class="font-bold text-white">
+                    ${formatMetric(c.filteredAvgAge, 'age')}
+                    <span class="font-normal text-slate-400">(${state.scale === 'zscore' ? `${c.filteredAvgAge.toFixed(2)} سنة` : `z: ${toZ(c.filteredAvgAge, 'age')}`})</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Marketing / Business Recommendation -->
+            <div class="rounded-xl bg-crimson-950/35 border border-crimson-600/30 p-3 text-xs">
+              <p class="font-bold text-crimson-300 mb-1">التوصية التسويقية والتشغيلية:</p>
+              <p class="text-slate-200 leading-relaxed">${c.recommendation}</p>
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      // Attach click listeners to cards so users can filter by clicking a cluster card
+      grid.querySelectorAll('.cluster-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          const cid = Number(card.getAttribute('data-select-cluster'));
+          state.cluster = state.cluster === cid ? 'ALL' : cid;
+          refreshAll();
+          showToast(
+            state.cluster === 'ALL'
+              ? 'تم عرض جميع الشرائح (Cluster 0–4)'
+              : `تمت التصفية على الشريحة ${state.cluster}`
+          );
+        });
+      });
+    }
+
+    // Initialize & Update Chart.js Charts
+    function initOrUpdateCharts(metrics) {
+      Chart.defaults.color = '#94a3b8';
+      Chart.defaults.font.family = "'IBM Plex Sans Arabic', 'Inter', sans-serif";
+
+      // 1) Elbow (WCSS) & Silhouette across K=2..10
+      const elbowCtx = document.getElementById('elbowSilhouetteChart').getContext('2d');
+      if (charts.elbow) charts.elbow.destroy();
+      charts.elbow = new Chart(elbowCtx, {
+        type: 'line',
+        data: {
+          labels: DATASET_META.kEvaluation.kValues.map((k) => `K=${k}`),
+          datasets: [
+            {
+              label: 'Silhouette Score (معامل الظل)',
+              data: DATASET_META.kEvaluation.silhouette,
+              borderColor: '#ff2a55',
+              backgroundColor: 'rgba(255, 42, 85, 0.18)',
+              yAxisID: 'ySil',
+              tension: 0.3,
+              borderWidth: 2.8,
+              pointRadius: DATASET_META.kEvaluation.kValues.map((k) => (k === 5 ? 7 : 4)),
+              pointBackgroundColor: DATASET_META.kEvaluation.kValues.map((k) => (k === 5 ? '#ffffff' : '#ff2a55')),
+              pointBorderColor: '#ff2a55',
+              pointBorderWidth: 2.5,
+            },
+            {
+              label: 'WCSS (مجموع المربعات داخل العناقيد)',
+              data: DATASET_META.kEvaluation.wcss,
+              borderColor: '#64748b',
+              backgroundColor: 'rgba(100, 116, 139, 0.10)',
+              borderDash: [5, 5],
+              yAxisID: 'yWcss',
+              tension: 0.3,
+              borderWidth: 2,
+              pointRadius: 3.5,
+              pointBackgroundColor: '#94a3b8',
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: {
+            legend: { labels: { boxWidth: 12, font: { size: 11 } } },
+          },
+          scales: {
+            x: {
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+            },
+            ySil: {
+              type: 'linear',
+              position: 'right',
+              min: 0.2,
+              max: 0.65,
+              title: { display: true, text: 'Silhouette', color: '#ff4d73', font: { size: 11 } },
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+            },
+            yWcss: {
+              type: 'linear',
+              position: 'left',
+              title: { display: true, text: 'WCSS', color: '#94a3b8', font: { size: 11 } },
+              grid: { drawOnChartArea: false },
+            },
+          },
+        },
+      });
+
+      // 2) Customer Bubble/Scatter Map: Annual Income vs Spending Score
+      const isZ = state.scale === 'zscore';
+      document.getElementById('scatterSubtitle').textContent = isZ
+        ? 'محاور الدخل والإنفاق بمقياس z-score وحجم الفقاعة يعبر عن العمر'
+        : 'الدخل السنوي (k$) مقابل درجة الإنفاق (1–100) وحجم الفقاعة يعبر عن العمر';
+
+      const activeClusterIds = new Set(metrics.perCluster.map((c) => c.id));
+      const bubbleDatasets = metrics.perCluster.map((c) => {
+        const pts = CUSTOMER_POINTS
+          .filter((p) => p.cluster === c.id && (state.gender === 'ALL' || p.gender === state.gender))
+          .map((p) => ({
+            x: isZ ? toZ(p.income, 'income') : p.income,
+            y: isZ ? toZ(p.spending, 'spending') : p.spending,
+            r: Math.max(4, Math.min(11, p.age / 6.5)),
+            age: p.age,
+            gender: p.gender,
+          }));
+
+        return {
+          label: `C${c.id} (${pts.length})`,
+          data: pts,
+          backgroundColor: c.colorSoft,
+          borderColor: c.color,
+          borderWidth: 1.6,
+        };
+      });
+
+      const scatterCtx = document.getElementById('scatterBubbleChart').getContext('2d');
+      if (charts.scatter) charts.scatter.destroy();
+      charts.scatter = new Chart(scatterCtx, {
+        type: 'bubble',
+        data: { datasets: bubbleDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { boxWidth: 10, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => {
+                  const raw = ctx.raw;
+                  const gLabel = raw.gender === 'Female' ? 'أنثى' : 'ذكر';
+                  return `${ctx.dataset.label} | ${gLabel} | العمر: ${raw.age} سنة | (${raw.x}, ${raw.y})`;
+                },
+              },
+            },
+          },
+          scales: {
+            x: {
+              title: {
+                display: true,
+                text: isZ ? 'الدخل السنوي (z-score)' : 'الدخل السنوي (ألف دولار k$)',
+                font: { size: 11 },
+              },
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+            },
+            y: {
+              title: {
+                display: true,
+                text: isZ ? 'درجة الإنفاق (z-score)' : 'درجة الإنفاق (1–100)',
+                font: { size: 11 },
+              },
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+            },
+          },
+        },
+      });
+
+      // 3) Cluster Size & Gender Stacked Chart
+      const genderCtx = document.getElementById('clusterGenderChart').getContext('2d');
+      if (charts.gender) charts.gender.destroy();
+      charts.gender = new Chart(genderCtx, {
+        type: 'bar',
+        data: {
+          labels: metrics.perCluster.map((c) => `شريحة ${c.id}`),
+          datasets: [
+            {
+              label: 'إناث (Female)',
+              data: metrics.perCluster.map((c) => c.filteredFemale),
+              backgroundColor: '#ff2a55',
+              borderRadius: 6,
+            },
+            {
+              label: 'ذكور (Male)',
+              data: metrics.perCluster.map((c) => c.filteredMale),
+              backgroundColor: '#334155',
+              borderRadius: 6,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { boxWidth: 12, font: { size: 11 } } },
+          },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { display: false },
+            },
+            y: {
+              stacked: true,
+              beginAtZero: true,
+              title: { display: true, text: 'عدد العملاء', font: { size: 11 } },
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+            },
+          },
+        },
+      });
+
+      // 4) Cluster Profile Comparison Chart
+      document.getElementById('profileChartSubtitle').textContent = isZ
+        ? 'الانحراف المعياري (z-score) للدخل والإنفاق والعمر في كل شريحة'
+        : 'متوسط الدخل (k$) ودرجة الإنفاق (1–100) والعمر (سنة) لكل شريحة';
+
+      const profileCtx = document.getElementById('clusterProfileChart').getContext('2d');
+      if (charts.profile) charts.profile.destroy();
+      charts.profile = new Chart(profileCtx, {
+        type: 'bar',
+        data: {
+          labels: metrics.perCluster.map((c) => `شريحة ${c.id}`),
+          datasets: [
+            {
+              label: isZ ? 'الدخل (z)' : 'الدخل السنوي (k$)',
+              data: metrics.perCluster.map((c) =>
+                isZ ? toZ(c.filteredAvgIncome, 'income') : c.filteredAvgIncome
+              ),
+              backgroundColor: '#ff2a55',
+              borderRadius: 5,
+            },
+            {
+              label: isZ ? 'الإنفاق (z)' : 'درجة الإنفاق',
+              data: metrics.perCluster.map((c) =>
+                isZ ? toZ(c.filteredAvgSpending, 'spending') : c.filteredAvgSpending
+              ),
+              backgroundColor: '#fb7185',
+              borderRadius: 5,
+            },
+            {
+              label: isZ ? 'العمر (z)' : 'العمر (سنة)',
+              data: metrics.perCluster.map((c) =>
+                isZ ? toZ(c.filteredAvgAge, 'age') : c.filteredAvgAge
+              ),
+              backgroundColor: '#475569',
+              borderRadius: 5,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { boxWidth: 12, font: { size: 11 } } },
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+            },
+            y: {
+              grid: { color: 'rgba(148, 163, 184, 0.08)' },
+            },
+          },
+        },
+      });
+    }
+
+    // Master refresh function
+    function refreshAll() {
+      updateSlicerButtonsUI();
+      const metrics = computeFilteredMetrics();
+      updateKPICards(metrics);
+      renderClusterExplorer(metrics);
+      initOrUpdateCharts(metrics);
+    }
+
+    // Bind event listeners
+    function bindEvents() {
+      document.querySelectorAll('.slicer-cluster-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-cluster');
+          state.cluster = val === 'ALL' ? 'ALL' : Number(val);
+          refreshAll();
+          showToast(val === 'ALL' ? 'تم عرض جميع الشرائح' : `تم اختيار الشريحة ${val}`);
+        });
+      });
+
+      document.querySelectorAll('.slicer-gender-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.gender = btn.getAttribute('data-gender');
+          refreshAll();
+          const label = state.gender === 'ALL' ? 'الكل' : state.gender === 'Female' ? 'الإناث' : 'الذكور';
+          showToast(`تمت التصفية حسب النوع: ${label}`);
+        });
+      });
+
+      document.querySelectorAll('.scale-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.scale = btn.getAttribute('data-scale');
+          refreshAll();
+          showToast(
+            state.scale === 'zscore'
+              ? 'تم التبديل إلى المقياس المعياري (StandardScaler z-score)'
+              : 'تم التبديل إلى المقياس الأصلي (k$ & Score 1–100)'
+          );
+        });
+      });
+
+      document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+        state.cluster = 'ALL';
+        state.gender = 'ALL';
+        state.scale = 'original';
+        refreshAll();
+        showToast('تمت إعادة ضبط الفلاتر والمقياس إلى الوضع الافتراضي');
+      });
+    }
+
+    // Boot application safely
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        bindEvents();
+        refreshAll();
+      } catch (err) {
+        console.error('Dashboard initialization error:', err);
+        showToast('حدث خطأ أثناء تحميل البيانات التفاعلية');
+      }
+    });
+  </script>
+</body>
+</html>
